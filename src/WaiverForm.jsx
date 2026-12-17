@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ArrowUpRight, CircleCheck, Lock } from 'lucide-react';
 
 // Where families register and pay. The button to it unlocks once the signed waiver is saved.
@@ -90,12 +90,13 @@ function Field({ label, full = false, ...input }) {
 const newReference = () => `w-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 
 // The signature page of the waiver, with the same labels in the same order as the organizers' document.
+// The document has lines for three minors, but registration takes one player at a time, so the form has one.
 // Submitting saves the signed waiver to Google Drive (google-apps-script/waiver-storage.gs, which prints
 // these labels on the PDF), and the registration button unlocks only once it has saved.
 export default function WaiverForm() {
   const [form, setForm] = useState({
-    name: '', email: '', phone: '', address: '', asAdult: false, asGuardian: false, emergencyContact: '',
-    minors: Array(3).fill({ name: '', dob: '' }),
+    name: '', email: '', phone: '', address: '', asAdult: false, asGuardian: false,
+    minorName: '', minorDob: '', emergencyContact: '',
   });
   const [strokes, setStrokes] = useState([]);
   const [typed, setTyped] = useState(false); // Sign with the typed name, for anyone who can't draw.
@@ -106,19 +107,17 @@ export default function WaiverForm() {
   const id = useId();
 
   const set = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
-  const setMinor = (index, key, value) => setForm((prev) => ({
-    ...prev, minors: prev.minors.map((minor, i) => (i === index ? { ...minor, [key]: value } : minor)),
-  }));
   const textBox = (key) => ({ value: form[key], onChange: (e) => set(key, e.target.value) });
 
   const signed = typed || inkLength(strokes) >= MIN_INK;
   const saving = status === 'saving';
   const saved = status === 'saved';
-  const minors = form.minors.filter((minor) => minor.name.trim());
-  const covers = [form.asAdult && form.name, ...minors.map((minor) => minor.name)].filter(Boolean).map((name) => name.trim()).join(', ');
+  const minorListed = Boolean(form.minorName || form.minorDob);
+  const minorRequired = form.asGuardian || minorListed; // Both the name and the date of birth.
+  const covers = [form.asAdult && form.name, form.minorName].filter(Boolean).map((name) => name.trim()).join(', ');
 
   let signingAsProblem = '';
-  if (!form.asGuardian && form.minors.some((minor) => minor.name || minor.dob)) signingAsProblem = 'Check this box to sign for the minor player(s) listed below.';
+  if (minorListed && !form.asGuardian) signingAsProblem = 'Check this box to sign for the minor player listed below.';
   else if (!form.asAdult && !form.asGuardian) signingAsProblem = 'Choose who you are signing as.';
 
   // The browser checks every box before this runs, so only the signature is left to check here.
@@ -132,7 +131,9 @@ export default function WaiverForm() {
     }
     setStatus('saving');
     try {
-      const waiver = { ...form, minors, typed, signature: typed ? '' : signatureImage(strokes) };
+      const { minorName, minorDob, ...signer } = form;
+      const minors = minorName ? [{ name: minorName, dob: minorDob }] : [];
+      const waiver = { ...signer, minors, typed, signature: typed ? '' : signatureImage(strokes) };
       // Retrying the same details reuses the reference, so a waiver that did save isn't saved twice.
       const details = JSON.stringify(waiver);
       if (lastAttempt.current.details !== details) lastAttempt.current = { details, reference: newReference() };
@@ -197,16 +198,8 @@ export default function WaiverForm() {
                 </label>
               </div>
 
-              {form.minors.map((minor, i) => {
-                // A guardian signs for at least one minor, and every minor needs both a name and a date of birth.
-                const required = Boolean(minor.name || minor.dob) || (i === 0 && form.asGuardian);
-                return (
-                  <Fragment key={i}>
-                    <Field label={`Minor ${i + 1} Name:`} value={minor.name} onChange={(e) => setMinor(i, 'name', e.target.value)} placeholder={i > 0 ? 'Leave blank if not needed' : undefined} pattern={FULL_NAME} title="Enter a first and last name" autoComplete="off" maxLength={120} required={required} />
-                    <Field label="Date of Birth:" aria-label={`Minor ${i + 1} Date of Birth`} type="date" value={minor.dob} onChange={(e) => setMinor(i, 'dob', e.target.value)} min={yearsAgo(18)} max={yearsAgo(0)} required={required} />
-                  </Fragment>
-                );
-              })}
+              <Field label="Minor 1 Name:" {...textBox('minorName')} pattern={FULL_NAME} title="Enter a first and last name" autoComplete="off" maxLength={120} required={minorRequired} />
+              <Field label="Date of Birth:" aria-label="Minor 1 Date of Birth" type="date" {...textBox('minorDob')} min={yearsAgo(18)} max={yearsAgo(0)} required={minorRequired} />
 
               <Field full label="Emergency Contact Name & Phone:" {...textBox('emergencyContact')} pattern={NAME_AND_PHONE} title="Enter a name and a phone number with area code" autoComplete="off" maxLength={200} required />
             </div>
