@@ -1,22 +1,42 @@
 import { useId, useRef, useState } from 'react';
-import { ArrowUpRight, Lock } from 'lucide-react';
+import { ArrowUpRight, CircleCheck, Lock } from 'lucide-react';
 
 // TODO: paste the EZFacility registration link here once organizers provide it.
-// Until then, the button stays locked even when the form is complete.
+// Until then, the registration button stays locked even after the waiver is saved.
 const REGISTER_URL = '';
+// The Google Apps Script web app that saves signed waivers to Drive. See google-apps-script/waiver-storage.gs.
+const SAVE_URL = 'https://script.google.com/macros/s/AKfycbxtWVZprDwBA6BKs2NwpL5VJ3mBCmcp6CooRlTugyULvDItV4fxtaygjwZPHTeo1yJu/exec';
+const CONTACT_EMAIL = 'futurestarsyouthgames@gmail.com';
 
 // A first and last name: at least two words.
 const FULL_NAME = '\\s*\\S+\\s+\\S.*';
 const isFullName = (value) => new RegExp(`^${FULL_NAME}$`).test(value);
+const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 // Signature pad. A signature is a list of strokes, each a list of [x, y] points in PAD units,
 // drawn as SVG so it scales with the page when the screen size changes.
 const PAD = { width: 500, height: 150 };
 const MIN_INK = 80; // Shortest total line, in PAD units, that counts as a signature rather than a stray tap.
-const strokePath = (points) => `M${points[0]}${points.map((point) => `L${point}`).join('')}`;
+const INK = { color: '#102442', width: 3 };
+// The tiny line at the end makes a single tap, like the dot on an i, show up.
+const strokePath = (points) => `M${points[0]}${points.slice(1).map((point) => `L${point}`).join('')}l.1 0`;
 const inkLength = (strokes) => strokes.reduce((total, points) => (
   total + points.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - points[i][0], y - points[i][1]), 0)
 ), 0);
+
+// The drawn signature as a PNG data URL, for the saved PDF.
+function signatureImage(strokes) {
+  const canvas = document.createElement('canvas');
+  canvas.width = PAD.width * 2;
+  canvas.height = PAD.height * 2;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(2, 2);
+  Object.assign(ctx, { strokeStyle: INK.color, lineWidth: INK.width, lineCap: 'round', lineJoin: 'round' });
+  strokes.forEach((points) => ctx.stroke(new Path2D(strokePath(points))));
+  return canvas.toDataURL('image/png');
+}
 
 function SignaturePad({ strokes, onChange, ...svgProps }) {
   const drawing = useRef(false);
@@ -40,62 +60,110 @@ function SignaturePad({ strokes, onChange, ...svgProps }) {
   const stop = (e) => { if (e.isPrimary) drawing.current = false; };
 
   return (
-    <svg className="signature-canvas" viewBox={`0 0 ${PAD.width} ${PAD.height}`} role="img" onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} {...svgProps}>
+    <svg className="signature-canvas" viewBox={`0 0 ${PAD.width} ${PAD.height}`} role="img" fill="none" stroke={INK.color} strokeWidth={INK.width} strokeLinecap="round" strokeLinejoin="round" onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} {...svgProps}>
       {strokes.map((points, i) => <path key={i} d={strokePath(points)} />)}
     </svg>
   );
 }
 
-// Signing form at the bottom of the waiver page. The registration button stays locked until every field is complete.
-// Nothing entered here is saved or sent anywhere.
+const newReference = () => `w-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+
+// Signing form at the bottom of the waiver page. Submitting saves the signed waiver to Google Drive
+// (google-apps-script/waiver-storage.gs), and the registration button unlocks only once it has saved.
 export default function WaiverForm() {
   const [playerName, setPlayerName] = useState('');
-  const [agreed, setAgreed] = useState(false);
   const [guardianName, setGuardianName] = useState('');
+  const [email, setEmail] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [strokes, setStrokes] = useState([]);
   const [typed, setTyped] = useState(false); // Sign with the typed name, for anyone who can't draw.
+  const [status, setStatus] = useState('editing'); // editing | saving | error | saved
+  const [emailed, setEmailed] = useState(false);
+  const lastAttempt = useRef({});
   const id = useId();
 
   const signed = typed || inkLength(strokes) >= MIN_INK;
-  const complete = isFullName(playerName) && agreed && isFullName(guardianName) && signed;
+  const complete = isFullName(playerName) && isFullName(guardianName) && isEmail(email) && agreed && signed;
+  const saving = status === 'saving';
+  const saved = status === 'saved';
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!complete || !SAVE_URL || saving) return;
+    setStatus('saving');
+    try {
+      const waiver = { playerName, guardianName, email, agreed, typed, signature: typed ? '' : signatureImage(strokes) };
+      // Retrying the same details reuses the reference, so a waiver that did save isn't saved twice.
+      const details = JSON.stringify(waiver);
+      if (lastAttempt.current.details !== details) lastAttempt.current = { details, reference: newReference() };
+      // Sent as plain text because Apps Script can't answer the browser check that a JSON content type triggers.
+      const response = await fetch(SAVE_URL, { method: 'POST', body: JSON.stringify({ ...waiver, reference: lastAttempt.current.reference }) });
+      const result = await response.json();
+      if (!result.ok) throw new Error('Waiver was not saved');
+      setEmailed(result.emailed);
+      setStatus('saved');
+    } catch {
+      setStatus('error');
+    }
+  };
 
   return (
     <>
-      <div className="waiver-panel">
-        <label className="waiver-label" htmlFor={`${id}-player`}>Player’s full name *</label>
-        <input id={`${id}-player`} className="waiver-input" type="text" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="First and last name" pattern={FULL_NAME} title="Enter a first and last name" autoComplete="off" maxLength={120} required />
+      {saved ? (
+        <div className="waiver-panel" role="status">
+          <p className="waiver-saved"><CircleCheck size={22} />Signed waiver saved for {playerName.trim()}.</p>
+          <p className="waiver-note">{emailed ? `We emailed a copy to ${email.trim()}. ` : ''}Continue below to complete registration.</p>
+        </div>
+      ) : (
+        <form className="waiver-panel" onSubmit={submit}>
+          <fieldset disabled={saving}>
+            <label className="waiver-label" htmlFor={`${id}-player`}>Player’s full name *</label>
+            <input id={`${id}-player`} className="waiver-input" type="text" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="First and last name" pattern={FULL_NAME} title="Enter a first and last name" autoComplete="off" maxLength={120} required />
 
-        <label className="waiver-label" htmlFor={`${id}-guardian`}>Parent or legal guardian’s full name *</label>
-        <input id={`${id}-guardian`} className="waiver-input" type="text" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} placeholder="Type your full legal name" pattern={FULL_NAME} title="Enter your full legal name" autoComplete="off" maxLength={120} required />
+            <label className="waiver-label" htmlFor={`${id}-guardian`}>Parent or legal guardian’s full name *</label>
+            <input id={`${id}-guardian`} className="waiver-input" type="text" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} placeholder="Type your full legal name" pattern={FULL_NAME} title="Enter your full legal name" autoComplete="off" maxLength={120} required />
 
-        <label className="waiver-check">
-          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
-          <span>I confirm that I am the player’s parent or legal guardian and have read, understood and agree to the tournament waiver and terms and conditions. *</span>
-        </label>
+            <label className="waiver-label" htmlFor={`${id}-email`}>Parent or legal guardian’s email *</label>
+            <input id={`${id}-email`} className="waiver-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="We’ll send your signed copy here" autoComplete="email" maxLength={200} required />
 
-        <p className="waiver-label" id={`${id}-signature`}>Parent or legal guardian’s electronic signature *</p>
-        <div className="signature-pad">
-          {typed ? (
-            <span className="signature-typed">{guardianName}</span>
-          ) : (
-            <>
-              <SignaturePad strokes={strokes} onChange={setStrokes} aria-labelledby={`${id}-signature`} aria-describedby={`${id}-note`} />
-              {strokes.length === 0 && <span className="signature-hint">Sign with your finger or mouse</span>}
-            </>
+            {/* Keep this wording the same as CONFIRMATION in google-apps-script/waiver-storage.gs, which prints it on the PDF. */}
+            <label className="waiver-check">
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
+              <span>I confirm that I am the player’s parent or legal guardian and have read, understood and agree to the tournament waiver and terms and conditions. *</span>
+            </label>
+
+            <p className="waiver-label" id={`${id}-signature`}>Parent or legal guardian’s electronic signature *</p>
+            <div className="signature-pad">
+              {typed ? (
+                <span className="signature-typed">{guardianName}</span>
+              ) : (
+                <>
+                  <SignaturePad strokes={strokes} onChange={setStrokes} aria-labelledby={`${id}-signature`} aria-describedby={`${id}-note`} />
+                  {strokes.length === 0 && <span className="signature-hint">Sign with your finger or mouse</span>}
+                </>
+              )}
+            </div>
+            <div className="signature-actions">
+              <button type="button" onClick={() => setTyped((v) => !v)}>{typed ? 'Draw my signature instead' : 'Use my typed name instead'}</button>
+              {!typed && strokes.length > 0 && <button type="button" onClick={() => setStrokes([])}>Clear</button>}
+            </div>
+            <p className="waiver-note" id={`${id}-note`}>By signing above, you agree to sign electronically.</p>
+
+            <button type="submit" className="submit-button" disabled={!complete || !SAVE_URL}>
+              {saving ? 'Saving your waiver…' : complete && !SAVE_URL ? 'Online signing opens soon' : 'Submit signed waiver'}
+            </button>
+          </fieldset>
+          {status === 'error' && (
+            <p className="waiver-error" role="alert">We couldn’t confirm that your waiver was saved. Please try again. If it keeps happening, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
           )}
-        </div>
-        <div className="signature-actions">
-          <button type="button" onClick={() => setTyped((v) => !v)}>{typed ? 'Draw my signature instead' : 'Use my typed name instead'}</button>
-          {!typed && strokes.length > 0 && <button type="button" onClick={() => setStrokes([])}>Clear</button>}
-        </div>
-        <p className="waiver-note" id={`${id}-note`}>By signing above, you agree to sign electronically.</p>
-      </div>
+        </form>
+      )}
 
-      {complete && REGISTER_URL ? (
+      {saved && REGISTER_URL ? (
         <a className="register-button" href={REGISTER_URL} target="_blank" rel="noopener noreferrer">Continue to registration <ArrowUpRight size={18} /></a>
       ) : (
         <button type="button" className="register-button" disabled>
-          <Lock size={16} />{complete ? 'Registration link coming soon' : 'Continue to registration'}
+          <Lock size={16} />{saved ? 'Registration link coming soon' : 'Continue to registration'}
         </button>
       )}
     </>
