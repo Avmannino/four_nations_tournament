@@ -1,9 +1,9 @@
 import { useId, useRef, useState } from 'react';
 import { ArrowUpRight, CircleCheck, Lock } from 'lucide-react';
 
-// TODO: paste the EZFacility registration link here once organizers provide it.
-// Until then, the registration button stays locked even after the waiver is saved.
-const REGISTER_URL = '';
+// Where families register and pay. The button to it unlocks once the signed waiver is saved.
+// If this is empty, the button stays locked even after the waiver is saved.
+const REGISTER_URL = 'https://tms.ezfacility.com/OnlineRegistrations/Register.aspx?CompanyID=8390&GroupID=4190540';
 // The Google Apps Script web app that saves signed waivers to Drive. See google-apps-script/waiver-storage.gs.
 const SAVE_URL = 'https://script.google.com/macros/s/AKfycbxtWVZprDwBA6BKs2NwpL5VJ3mBCmcp6CooRlTugyULvDItV4fxtaygjwZPHTeo1yJu/exec';
 const CONTACT_EMAIL = 'futurestarsyouthgames@gmail.com';
