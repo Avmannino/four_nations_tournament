@@ -224,7 +224,7 @@ export default function WaiverForm() {
             </div>
           )}
           {status === 'error' && (
-            <p className="waiver-error" role="alert">We couldn’t confirm that your waiver was saved. Please try again. If it keeps happening, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
+            <p className="waiver-error" role="alert">We couldn’t confirm that your waiver was saved. Please try again. If it keeps happening, email <a href={`mailto:${CONTACT_EMAIL}`} target="_top">{CONTACT_EMAIL}</a>.</p>
           )}
         </form>
       )}
