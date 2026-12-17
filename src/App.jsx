@@ -2,7 +2,6 @@ import { useId, useState } from 'react';
 import {
   ArrowDown,
   ArrowRight,
-  ArrowUpRight,
   Award,
   Gift,
   Mail,
@@ -23,9 +22,8 @@ import coastalLogo from './assets/coastal-logo.png';
 import { CanadaFlag, FinlandFlag, SwedenFlag, UsaFlag } from './flags';
 
 const CONTACT_EMAIL = import.meta.env.VITE_EVENT_CONTACT_EMAIL?.trim() || 'futurestarsyouthgames@gmail.com';
-// TODO: paste the registration link here once organizers provide it.
-// Until then, the registration button shows a disabled "coming soon" state.
-const REGISTER_URL = '';
+// The waiver page, where families sign before moving on to registration (waiver.html + src/WaiverForm.jsx).
+const WAIVER_URL = `${import.meta.env.BASE_URL}waiver.html`;
 
 const nations = [
   {
@@ -178,7 +176,6 @@ function FaqItem({ q, a }) {
   );
 }
 
-
 export default function App() {
   return (
     <>
@@ -195,11 +192,7 @@ export default function App() {
               <div className="cta-copy">
                 <h2>One step closer to game day.</h2>
                 <p>Invited players can complete their registration using the button below.</p>
-                {REGISTER_URL ? (
-                  <a className="button button--red button--cta" href={REGISTER_URL} target="_blank" rel="noopener noreferrer">Access registration <ArrowUpRight size={18} /></a>
-                ) : (
-                  <span className="button button--cta button--pending" aria-disabled="true">Registration link coming soon</span>
-                )}
+                <a className="button button--red button--cta" href={WAIVER_URL}>Register now <ArrowRight size={18} /></a>
               </div>
             </div>
             <span className="cta-logos-divider" aria-hidden="true" />
