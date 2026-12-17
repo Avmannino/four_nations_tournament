@@ -12,7 +12,19 @@ const FULL_NAME = '\\s*\\S+\\s+\\S.*'; // A first and last name: at least two wo
 const PHONE = '(\\D*\\d){10,}\\D*'; // At least 10 digits, however they are spaced.
 const NAME_AND_PHONE = `(?=.*\\p{L})${PHONE}`;
 const matches = (pattern, value) => new RegExp(`^${pattern}$`, 'u').test(value);
-const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+const isEmail = (value) => /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(value.trim());
+
+// How each field is named in the message under the submit button, in the order they appear on the form.
+const FIELD_NAMES = {
+  player: 'Player’s full name',
+  guardian: 'Parent or legal guardian’s full name',
+  email: 'Parent or legal guardian’s email',
+  phone: 'Phone',
+  address: 'Address',
+  emergency: 'Emergency Contact Name & Phone',
+  agreed: 'Confirmation checkbox',
+  signature: 'Electronic signature',
+};
 
 // Signature pad. A signature is a list of strokes, each a list of [x, y] points in PAD units,
 // drawn as SVG so it scales with the page when the screen size changes.
@@ -82,19 +94,41 @@ export default function WaiverForm() {
   const [strokes, setStrokes] = useState([]);
   const [typed, setTyped] = useState(false); // Sign with the typed name, for anyone who can't draw.
   const [status, setStatus] = useState('editing'); // editing | saving | error | saved
+  const [flagged, setFlagged] = useState([]); // Fields that were missing or incorrect when Submit was last pressed.
   const [emailed, setEmailed] = useState(false);
   const lastAttempt = useRef({});
   const id = useId();
 
   const signed = typed || inkLength(strokes) >= MIN_INK;
-  const complete = matches(FULL_NAME, playerName) && matches(FULL_NAME, guardianName) && isEmail(email)
-    && matches(PHONE, phone) && address.trim() !== '' && matches(NAME_AND_PHONE, emergencyContact) && agreed && signed;
+  // What is wrong with each field, or '' if it is fine. Keep these at least as strict as readEntry in waiver-storage.gs.
+  const check = (value, valid, fix) => (valid ? '' : value.trim() ? fix : 'left blank');
+  let emergencyFix = 'enter a name and a phone number with area code';
+  if (matches(PHONE, emergencyContact)) emergencyFix = 'add the contact’s name';
+  else if (/\p{L}/u.test(emergencyContact)) emergencyFix = 'add a phone number with area code';
+  const problems = {
+    player: check(playerName, matches(FULL_NAME, playerName), 'enter a first and last name'),
+    guardian: check(guardianName, matches(FULL_NAME, guardianName), 'enter a first and last name'),
+    email: check(email, isEmail(email), 'enter an email address like name@example.com'),
+    phone: check(phone, matches(PHONE, phone), 'enter at least 10 digits, including the area code'),
+    address: check(address, address.trim() !== '', ''),
+    emergency: check(emergencyContact, matches(NAME_AND_PHONE, emergencyContact), emergencyFix),
+    agreed: agreed ? '' : 'check the box',
+    signature: signed ? '' : strokes.length > 0 ? 'too short, please sign again' : 'left blank',
+  };
+  const toFix = flagged.filter((field) => problems[field]); // Each one clears as soon as it is fixed.
+  const invalid = (field) => toFix.includes(field) || undefined;
   const saving = status === 'saving';
   const saved = status === 'saved';
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!complete || !SAVE_URL || saving) return;
+    if (!SAVE_URL || saving) return;
+    const found = Object.keys(problems).filter((field) => problems[field]);
+    setFlagged(found);
+    if (found.length > 0) {
+      setStatus('editing');
+      return;
+    }
     setStatus('saving');
     try {
       const waiver = { playerName, guardianName, email, phone, address, emergencyContact, agreed, typed, signature: typed ? '' : signatureImage(strokes) };
@@ -120,34 +154,34 @@ export default function WaiverForm() {
           <p className="waiver-note">{emailed ? `We emailed a copy to ${email.trim()}. ` : ''}Continue below to complete registration.</p>
         </div>
       ) : (
-        <form className="waiver-panel" onSubmit={submit}>
+        <form className="waiver-panel" onSubmit={submit} noValidate>
           <fieldset disabled={saving}>
             <label className="waiver-label" htmlFor={`${id}-player`}>Player’s full name *</label>
-            <input id={`${id}-player`} className="waiver-input" type="text" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="First and last name" pattern={FULL_NAME} title="Enter a first and last name" autoComplete="off" maxLength={120} required />
+            <input id={`${id}-player`} className="waiver-input" aria-invalid={invalid('player')} type="text" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="First and last name" pattern={FULL_NAME} title="Enter a first and last name" autoComplete="off" maxLength={120} required />
 
             <label className="waiver-label" htmlFor={`${id}-guardian`}>Parent or legal guardian’s full name *</label>
-            <input id={`${id}-guardian`} className="waiver-input" type="text" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} placeholder="Type your full legal name" pattern={FULL_NAME} title="Enter your full legal name" autoComplete="off" maxLength={120} required />
+            <input id={`${id}-guardian`} className="waiver-input" aria-invalid={invalid('guardian')} type="text" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} placeholder="Type your full legal name" pattern={FULL_NAME} title="Enter your full legal name" autoComplete="off" maxLength={120} required />
 
             <label className="waiver-label" htmlFor={`${id}-email`}>Parent or legal guardian’s email *</label>
-            <input id={`${id}-email`} className="waiver-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="We’ll send your signed copy here" autoComplete="email" maxLength={200} required />
+            <input id={`${id}-email`} className="waiver-input" aria-invalid={invalid('email')} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="We’ll send your signed copy here" autoComplete="email" maxLength={200} required />
 
             <label className="waiver-label" htmlFor={`${id}-phone`}>Phone *</label>
-            <input id={`${id}-phone`} className="waiver-input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Include the area code" pattern={PHONE} title="Enter a phone number with area code" autoComplete="tel" maxLength={40} required />
+            <input id={`${id}-phone`} className="waiver-input" aria-invalid={invalid('phone')} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Include the area code" pattern={PHONE} title="Enter a phone number with area code" autoComplete="tel" maxLength={40} required />
 
             <label className="waiver-label" htmlFor={`${id}-address`}>Address *</label>
-            <input id={`${id}-address`} className="waiver-input" type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, city, state and ZIP" maxLength={200} required />
+            <input id={`${id}-address`} className="waiver-input" aria-invalid={invalid('address')} type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, city, state and ZIP" maxLength={200} required />
 
             <label className="waiver-label" htmlFor={`${id}-emergency`}>Emergency Contact Name &amp; Phone *</label>
-            <input id={`${id}-emergency`} className="waiver-input" type="text" value={emergencyContact} onChange={(e) => setEmergencyContact(e.target.value)} placeholder="Name and phone number with area code" pattern={NAME_AND_PHONE} title="Enter a name and a phone number with area code" autoComplete="off" maxLength={200} required />
+            <input id={`${id}-emergency`} className="waiver-input" aria-invalid={invalid('emergency')} type="text" value={emergencyContact} onChange={(e) => setEmergencyContact(e.target.value)} placeholder="Name and phone number with area code" pattern={NAME_AND_PHONE} title="Enter a name and a phone number with area code" autoComplete="off" maxLength={200} required />
 
             {/* Keep this wording the same as CONFIRMATION in google-apps-script/waiver-storage.gs, which prints it on the PDF. */}
             <label className="waiver-check">
-              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} aria-invalid={invalid('agreed')} required />
               <span>I confirm that I am the player’s parent or legal guardian and have read, understood and agree to the tournament waiver and terms and conditions. *</span>
             </label>
 
             <p className="waiver-label" id={`${id}-signature`}>Parent or legal guardian’s electronic signature *</p>
-            <div className="signature-pad">
+            <div className={invalid('signature') ? 'signature-pad signature-pad--invalid' : 'signature-pad'}>
               {typed ? (
                 <span className="signature-typed">{guardianName}</span>
               ) : (
@@ -163,10 +197,16 @@ export default function WaiverForm() {
             </div>
             <p className="waiver-note" id={`${id}-note`}>By signing above, you agree to sign electronically.</p>
 
-            <button type="submit" className="submit-button" disabled={!complete || !SAVE_URL}>
-              {saving ? 'Saving your waiver…' : complete && !SAVE_URL ? 'Online signing opens soon' : 'Submit signed waiver'}
+            <button type="submit" className="submit-button" disabled={!SAVE_URL}>
+              {saving ? 'Saving your waiver…' : SAVE_URL ? 'Submit signed waiver' : 'Online signing opens soon'}
             </button>
           </fieldset>
+          {toFix.length > 0 && (
+            <div className="waiver-error" role="alert">
+              <p>Please fix the highlighted fields, then submit again:</p>
+              <ul>{toFix.map((field) => <li key={field}><strong>{FIELD_NAMES[field]}:</strong> {problems[field]}</li>)}</ul>
+            </div>
+          )}
           {status === 'error' && (
             <p className="waiver-error" role="alert">We couldn’t confirm that your waiver was saved. Please try again. If it keeps happening, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
           )}
