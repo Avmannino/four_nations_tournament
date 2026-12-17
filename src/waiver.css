@@ -50,6 +50,8 @@ fieldset:disabled .signature-canvas { pointer-events: none; }
 
 @media (max-width: 580px) {
   main { padding: 36px 20px 48px; }
+  .event-divider { display: none; }
+  .event-date { display: block; }
   .waiver-panel { padding: 18px 14px; }
 }
 @media print {
