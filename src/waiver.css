@@ -4,9 +4,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; background: #fff; color: #17283f; font: 400 16px/1.7 'DM Sans', Arial, sans-serif; overflow-wrap: break-word; }
 main { max-width: 820px; margin: 0 auto; padding: 56px 24px 72px; }
 h1, h2 { font-family: 'Barlow Condensed', Impact, sans-serif; font-weight: 600; color: #112a4d; line-height: 1.1; }
-h1 { margin: 0 0 24px; font-size: clamp(27px, 5vw, 38px); }
-h2 { margin: 48px 0 16px; padding-top: 28px; border-top: 1px solid #c3cfde; font-size: clamp(19px, 3vw, 23px); }
-h3 { margin: 30px 0 8px; font-size: 16px; font-weight: 800; color: #112a4d; }
+h1 { margin: 0 0 20px; font-size: clamp(20px, 3vw, 26px); }
+h2 { margin: 48px 0 16px; padding-top: 28px; border-top: 1px solid #c3cfde; font-size: 18px; }
+h3 { margin: 26px 0 6px; font-size: 14px; font-weight: 800; color: #112a4d; }
 p { margin: 0 0 16px; }
 ol { margin: 0 0 20px; padding-left: 30px; }
 li { margin-bottom: 14px; padding-left: 6px; }
