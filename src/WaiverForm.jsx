@@ -8,20 +8,11 @@ const REGISTER_URL = 'https://tms.ezfacility.com/OnlineRegistrations/Register.as
 const SAVE_URL = 'https://script.google.com/macros/s/AKfycbxtWVZprDwBA6BKs2NwpL5VJ3mBCmcp6CooRlTugyULvDItV4fxtaygjwZPHTeo1yJu/exec';
 const CONTACT_EMAIL = 'futurestarsyouthgames@gmail.com';
 
-// Patterns the browser checks each box against. google-apps-script/waiver-storage.gs checks the same things.
-const FULL_NAME = '\\s*\\S+\\s+\\S.*'; // At least two words.
-const EMAIL = '[^\\s@]+@[^\\s@]+\\.[^\\s@]+';
+const FULL_NAME = '\\s*\\S+\\s+\\S.*'; // A first and last name: at least two words.
 const PHONE = '(\\D*\\d){10,}\\D*'; // At least 10 digits, however they are spaced.
 const NAME_AND_PHONE = `(?=.*\\p{L})${PHONE}`;
-
-// Today's date in the tournament's time zone, which is also how the signed PDF is dated.
-const today = () => new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York' });
-// Limits for a minor's date of birth: the agreement covers minors under 18.
-const yearsAgo = (years) => {
-  const date = new Date();
-  date.setFullYear(date.getFullYear() - years);
-  return date.toISOString().slice(0, 10);
-};
+const matches = (pattern, value) => new RegExp(`^${pattern}$`, 'u').test(value);
+const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 // Signature pad. A signature is a list of strokes, each a list of [x, y] points in PAD units,
 // drawn as SVG so it scales with the page when the screen size changes.
@@ -76,64 +67,37 @@ function SignaturePad({ strokes, onChange, ...svgProps }) {
   );
 }
 
-// One labelled box. `full` makes it span the whole row.
-function Field({ label, full = false, ...input }) {
-  const id = useId();
-  return (
-    <div className={full ? 'waiver-field--full' : undefined}>
-      <label className="waiver-label" htmlFor={id}>{label}</label>
-      <input id={id} className="waiver-input" type="text" {...input} />
-    </div>
-  );
-}
-
 const newReference = () => `w-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
 
-// The signature page of the waiver, with the same labels in the same order as the organizers' document.
-// The document has lines for three minors, but registration takes one player at a time, so the form has one.
-// Submitting saves the signed waiver to Google Drive (google-apps-script/waiver-storage.gs, which prints
-// these labels on the PDF), and the registration button unlocks only once it has saved.
+// Signing form at the bottom of the waiver page. Submitting saves the signed waiver to Google Drive
+// (google-apps-script/waiver-storage.gs), and the registration button unlocks only once it has saved.
 export default function WaiverForm() {
-  const [form, setForm] = useState({
-    name: '', email: '', phone: '', address: '', asAdult: false, asGuardian: false,
-    minorName: '', minorDob: '', emergencyContact: '',
-  });
+  const [playerName, setPlayerName] = useState('');
+  const [guardianName, setGuardianName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [emergencyContact, setEmergencyContact] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [strokes, setStrokes] = useState([]);
   const [typed, setTyped] = useState(false); // Sign with the typed name, for anyone who can't draw.
-  const [status, setStatus] = useState('editing'); // editing | unsigned | saving | error | saved
+  const [status, setStatus] = useState('editing'); // editing | saving | error | saved
   const [emailed, setEmailed] = useState(false);
   const lastAttempt = useRef({});
-  const signatureBox = useRef(null);
   const id = useId();
 
-  const set = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
-  const textBox = (key) => ({ value: form[key], onChange: (e) => set(key, e.target.value) });
-
   const signed = typed || inkLength(strokes) >= MIN_INK;
+  const complete = matches(FULL_NAME, playerName) && matches(FULL_NAME, guardianName) && isEmail(email)
+    && matches(PHONE, phone) && address.trim() !== '' && matches(NAME_AND_PHONE, emergencyContact) && agreed && signed;
   const saving = status === 'saving';
   const saved = status === 'saved';
-  const minorListed = Boolean(form.minorName || form.minorDob);
-  const minorRequired = form.asGuardian || minorListed; // Both the name and the date of birth.
-  const covers = [form.asAdult && form.name, form.minorName].filter(Boolean).map((name) => name.trim()).join(', ');
 
-  let signingAsProblem = '';
-  if (minorListed && !form.asGuardian) signingAsProblem = 'Check this box to sign for the minor player listed below.';
-  else if (!form.asAdult && !form.asGuardian) signingAsProblem = 'Choose who you are signing as.';
-
-  // The browser checks every box before this runs, so only the signature is left to check here.
   const submit = async (e) => {
     e.preventDefault();
-    if (!SAVE_URL || saving) return;
-    if (!signed) {
-      setStatus('unsigned');
-      signatureBox.current.scrollIntoView({ block: 'center' });
-      return;
-    }
+    if (!complete || !SAVE_URL || saving) return;
     setStatus('saving');
     try {
-      const { minorName, minorDob, ...signer } = form;
-      const minors = minorName ? [{ name: minorName, dob: minorDob }] : [];
-      const waiver = { ...signer, minors, typed, signature: typed ? '' : signatureImage(strokes) };
+      const waiver = { playerName, guardianName, email, phone, address, emergencyContact, agreed, typed, signature: typed ? '' : signatureImage(strokes) };
       // Retrying the same details reuses the reference, so a waiver that did save isn't saved twice.
       const details = JSON.stringify(waiver);
       if (lastAttempt.current.details !== details) lastAttempt.current = { details, reference: newReference() };
@@ -152,60 +116,55 @@ export default function WaiverForm() {
     <>
       {saved ? (
         <div className="waiver-panel" role="status">
-          <p className="waiver-saved"><CircleCheck size={22} />Signed waiver saved for {covers}.</p>
-          <p className="waiver-note">{emailed ? `We emailed a copy to ${form.email.trim()}. ` : ''}Continue below to complete registration.</p>
+          <p className="waiver-saved"><CircleCheck size={22} />Signed waiver saved for {playerName.trim()}.</p>
+          <p className="waiver-note">{emailed ? `We emailed a copy to ${email.trim()}. ` : ''}Continue below to complete registration.</p>
         </div>
       ) : (
         <form className="waiver-panel" onSubmit={submit}>
           <fieldset disabled={saving}>
-            <div className="waiver-fields">
-              <Field full label="Name of Parent/Guardian or Adult Participant:" {...textBox('name')} pattern={FULL_NAME} title="Enter a first and last name" autoComplete="name" maxLength={120} required />
+            <label className="waiver-label" htmlFor={`${id}-player`}>Player’s full name *</label>
+            <input id={`${id}-player`} className="waiver-input" type="text" value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="First and last name" pattern={FULL_NAME} title="Enter a first and last name" autoComplete="off" maxLength={120} required />
 
-              <div ref={signatureBox}>
-                <p className="waiver-label" id={`${id}-signature`}>Signature:</p>
-                <div className="signature-pad">
-                  {typed ? (
-                    <span className="signature-typed">{form.name}</span>
-                  ) : (
-                    <>
-                      <SignaturePad strokes={strokes} onChange={setStrokes} aria-labelledby={`${id}-signature`} />
-                      {strokes.length === 0 && <span className="signature-hint">Sign with your finger or mouse</span>}
-                    </>
-                  )}
-                </div>
-                <div className="signature-actions">
-                  <button type="button" onClick={() => setTyped((v) => !v)}>{typed ? 'Draw my signature instead' : 'Use my typed name instead'}</button>
-                  {!typed && strokes.length > 0 && <button type="button" onClick={() => setStrokes([])}>Clear</button>}
-                </div>
-                {status === 'unsigned' && !signed && <p className="waiver-error" role="alert">Please add your signature here.</p>}
-              </div>
-              <Field label="Date:" value={today()} readOnly />
+            <label className="waiver-label" htmlFor={`${id}-guardian`}>Parent or legal guardian’s full name *</label>
+            <input id={`${id}-guardian`} className="waiver-input" type="text" value={guardianName} onChange={(e) => setGuardianName(e.target.value)} placeholder="Type your full legal name" pattern={FULL_NAME} title="Enter your full legal name" autoComplete="off" maxLength={120} required />
 
-              <Field label="Email:" type="email" {...textBox('email')} placeholder="We’ll send your signed copy here" pattern={EMAIL} title="Enter an email address like name@example.com" autoComplete="email" maxLength={200} required />
-              <Field label="Phone:" type="tel" {...textBox('phone')} pattern={PHONE} title="Enter a phone number with area code" autoComplete="tel" maxLength={40} required />
+            <label className="waiver-label" htmlFor={`${id}-email`}>Parent or legal guardian’s email *</label>
+            <input id={`${id}-email`} className="waiver-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="We’ll send your signed copy here" autoComplete="email" maxLength={200} required />
 
-              <Field full label="Address:" {...textBox('address')} placeholder="Street, city, state and ZIP" pattern=".*\S.*" title="Enter your address" maxLength={200} required />
+            <label className="waiver-label" htmlFor={`${id}-phone`}>Phone *</label>
+            <input id={`${id}-phone`} className="waiver-input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Include the area code" pattern={PHONE} title="Enter a phone number with area code" autoComplete="tel" maxLength={40} required />
 
-              <div className="waiver-field--full signing-as" role="group" aria-labelledby={`${id}-signing-as`}>
-                <p className="waiver-label" id={`${id}-signing-as`}>Signing as:</p>
-                <label className="waiver-check">
-                  <input type="checkbox" checked={form.asAdult} onChange={(e) => set('asAdult', e.target.checked)} />
-                  <span>Adult participant (18+)</span>
-                </label>
-                <label className="waiver-check">
-                  <input ref={(box) => { box?.setCustomValidity(signingAsProblem); }} type="checkbox" checked={form.asGuardian} onChange={(e) => set('asGuardian', e.target.checked)} />
-                  <span>Parent/legal guardian of the minor player(s) below</span>
-                </label>
-              </div>
+            <label className="waiver-label" htmlFor={`${id}-address`}>Address *</label>
+            <input id={`${id}-address`} className="waiver-input" type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, city, state and ZIP" maxLength={200} required />
 
-              <Field label="Minor 1 Name:" {...textBox('minorName')} pattern={FULL_NAME} title="Enter a first and last name" autoComplete="off" maxLength={120} required={minorRequired} />
-              <Field label="Date of Birth:" aria-label="Minor 1 Date of Birth" type="date" {...textBox('minorDob')} min={yearsAgo(18)} max={yearsAgo(0)} required={minorRequired} />
+            <label className="waiver-label" htmlFor={`${id}-emergency`}>Emergency Contact Name &amp; Phone *</label>
+            <input id={`${id}-emergency`} className="waiver-input" type="text" value={emergencyContact} onChange={(e) => setEmergencyContact(e.target.value)} placeholder="Name and phone number with area code" pattern={NAME_AND_PHONE} title="Enter a name and a phone number with area code" autoComplete="off" maxLength={200} required />
 
-              <Field full label="Emergency Contact Name & Phone:" {...textBox('emergencyContact')} pattern={NAME_AND_PHONE} title="Enter a name and a phone number with area code" autoComplete="off" maxLength={200} required />
+            {/* Keep this wording the same as CONFIRMATION in google-apps-script/waiver-storage.gs, which prints it on the PDF. */}
+            <label className="waiver-check">
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
+              <span>I confirm that I am the player’s parent or legal guardian and have read, understood and agree to the tournament waiver and terms and conditions. *</span>
+            </label>
+
+            <p className="waiver-label" id={`${id}-signature`}>Parent or legal guardian’s electronic signature *</p>
+            <div className="signature-pad">
+              {typed ? (
+                <span className="signature-typed">{guardianName}</span>
+              ) : (
+                <>
+                  <SignaturePad strokes={strokes} onChange={setStrokes} aria-labelledby={`${id}-signature`} aria-describedby={`${id}-note`} />
+                  {strokes.length === 0 && <span className="signature-hint">Sign with your finger or mouse</span>}
+                </>
+              )}
             </div>
+            <div className="signature-actions">
+              <button type="button" onClick={() => setTyped((v) => !v)}>{typed ? 'Draw my signature instead' : 'Use my typed name instead'}</button>
+              {!typed && strokes.length > 0 && <button type="button" onClick={() => setStrokes([])}>Clear</button>}
+            </div>
+            <p className="waiver-note" id={`${id}-note`}>By signing above, you agree to sign electronically.</p>
 
-            <button type="submit" className="submit-button" disabled={!SAVE_URL}>
-              {saving ? 'Saving your waiver…' : SAVE_URL ? 'Submit signed waiver' : 'Online signing opens soon'}
+            <button type="submit" className="submit-button" disabled={!complete || !SAVE_URL}>
+              {saving ? 'Saving your waiver…' : complete && !SAVE_URL ? 'Online signing opens soon' : 'Submit signed waiver'}
             </button>
           </fieldset>
           {status === 'error' && (
