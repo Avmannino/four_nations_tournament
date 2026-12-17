@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, CircleCheck, Lock } from 'lucide-react';
 
 // Where families register and pay. The button to it unlocks once the signed waiver is saved.
@@ -51,8 +51,22 @@ function signatureImage(strokes) {
   return canvas.toDataURL('image/png');
 }
 
-function SignaturePad({ strokes, onChange, ...svgProps }) {
+function SignaturePad({ strokes, onChange, ...padProps }) {
+  const pad = useRef(null);
   const drawing = useRef(false);
+
+  // Stops phones from scrolling the page with the finger, which also cuts the stroke off. CSS touch-action alone
+  // isn't reliable on iPhones, and React's own touch handlers can't block scrolling, so these are added directly.
+  useEffect(() => {
+    const element = pad.current;
+    const blockScroll = (e) => { if (e.cancelable) e.preventDefault(); };
+    element.addEventListener('touchstart', blockScroll, { passive: false });
+    element.addEventListener('touchmove', blockScroll, { passive: false });
+    return () => {
+      element.removeEventListener('touchstart', blockScroll);
+      element.removeEventListener('touchmove', blockScroll);
+    };
+  }, []);
 
   const pointAt = (e) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -73,9 +87,11 @@ function SignaturePad({ strokes, onChange, ...svgProps }) {
   const stop = (e) => { if (e.isPrimary) drawing.current = false; };
 
   return (
-    <svg className="signature-canvas" viewBox={`0 0 ${PAD.width} ${PAD.height}`} role="img" fill="none" stroke={INK.color} strokeWidth={INK.width} strokeLinecap="round" strokeLinejoin="round" onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} {...svgProps}>
-      {strokes.map((points, i) => <path key={i} d={strokePath(points)} />)}
-    </svg>
+    <div ref={pad} className="signature-canvas" role="img" onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} {...padProps}>
+      <svg viewBox={`0 0 ${PAD.width} ${PAD.height}`} fill="none" stroke={INK.color} strokeWidth={INK.width} strokeLinecap="round" strokeLinejoin="round">
+        {strokes.map((points, i) => <path key={i} d={strokePath(points)} />)}
+      </svg>
+    </div>
   );
 }
 
