@@ -116,7 +116,7 @@ const faqs = [
   },
   {
     q: 'What does the player fee include?',
-    a: 'The player fee is $425, paid in full at registration. It covers 5 games, a 50-minute half-ice team practice, a jersey and socks to keep, a player gift bag, Player of the Game awards, and gold, silver, and bronze medals.',
+    a: 'The tournament fee is $425 per player. A $100 deposit is due at registration to secure a spot. A credit card on file is required, and the remaining $325 balance is charged automatically on or about May 1, 2027. If that charge is declined, the balance must be paid within 7 days or the player’s spot may be released without refund. The fee covers 5 games, a 50-minute half-ice team practice, a jersey and socks to keep, a player gift bag, Player of the Game awards, and gold, silver, and bronze medals.',
   },
   {
     q: 'What if my player needs to withdraw?',
