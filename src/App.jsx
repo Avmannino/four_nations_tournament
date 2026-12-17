@@ -20,6 +20,7 @@ import coastalLogo from './assets/coastal-logo.png';
 // Special guest section is commented out until the speaker is confirmed.
 // import jakeThibeaultPhoto from './assets/jake.jpg';
 import { CanadaFlag, FinlandFlag, SwedenFlag, UsaFlag } from './flags';
+import { scrollWixToLink } from './wixAutoHeight.js';
 
 const CONTACT_EMAIL = import.meta.env.VITE_EVENT_CONTACT_EMAIL?.trim() || 'futurestarsyouthgames@gmail.com';
 // The waiver page, where families sign before moving on to registration (waiver.html + src/WaiverForm.jsx).
@@ -207,7 +208,7 @@ export default function App() {
           <div className="content-width about-layout">
             <div>
               <SectionHeader eyebrow="THE TOURNAMENT" title={<>Compete with purpose.<br /><span className="highlight-word">Develop with every shift.</span></>} body="An invitation-only weekend for 2016 and 2017 birth-year players, built around meaningful games and real instruction, and designed to send every player home a better hockey player." />
-              <a href="#format" className="inline-link">See the weekend schedule <ArrowRight size={18} /></a>
+              <a href="#format" className="inline-link" onClick={scrollWixToLink}>See the weekend schedule <ArrowRight size={18} /></a>
             </div>
             <div className="about-showcase">
               <div className="showcase-card showcase-card--one"><span className="showcase-label">DIVISION 01</span><div className="showcase-year"><strong>2016</strong><span>BIRTH YEAR</span></div></div>
@@ -311,7 +312,7 @@ export default function App() {
         <section id="faq" className="faq-section section-pad"><div className="content-width faq-layout"><div><SectionHeader eyebrow="GOOD TO KNOW" title={<>Frequently asked<br /><span className="highlight-word">questions.</span></>} /><div className="faq-contact"><p>Additional questions? Contact us.</p><a className="button button--red faq-inquiry" href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Four Nations Youth Games Inquiry')}`}>Contact Us <Mail size={18} /></a></div></div><div className="faq-list">{faqs.map((item) => <FaqItem key={item.q} q={item.q} a={item.a} />)}</div></div></section>
       </main>
 
-      <footer className="footer"><div className="content-width footer-main"><div className="footer-brand"><img src={logo} alt="Future Stars Four Nations Youth Games logo" /></div><div className="footer-location"><MapPin size={19} /><span>Wings Arena · 5 Barry Pl., Stamford, CT<br />August 6–8, 2027<br /><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></span></div><div className="footer-partners"><img src={wingsLogo} alt="Wings Arena" className="partner-logo footer-wings" /><span className="footer-partners-divider" aria-hidden="true" /><div className="footer-partner"><span className="cta-partner-label">In partnership with</span><img src={coastalLogo} alt="Coastal Elite" className="partner-logo footer-coastal" /></div></div></div><div className="content-width footer-bottom"><span>© 2026 Wings Arena</span><a href="#top" className="back-to-top">BACK TO TOP <ArrowDown size={18} /></a><span>Event details subject to change</span></div></footer>
+      <footer className="footer"><div className="content-width footer-main"><div className="footer-brand"><img src={logo} alt="Future Stars Four Nations Youth Games logo" /></div><div className="footer-location"><MapPin size={19} /><span>Wings Arena · 5 Barry Pl., Stamford, CT<br />August 6–8, 2027<br /><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></span></div><div className="footer-partners"><img src={wingsLogo} alt="Wings Arena" className="partner-logo footer-wings" /><span className="footer-partners-divider" aria-hidden="true" /><div className="footer-partner"><span className="cta-partner-label">In partnership with</span><img src={coastalLogo} alt="Coastal Elite" className="partner-logo footer-coastal" /></div></div></div><div className="content-width footer-bottom"><span>© 2026 Wings Arena</span><a href="#top" className="back-to-top" onClick={scrollWixToLink}>BACK TO TOP <ArrowDown size={18} /></a><span>Event details subject to change</span></div></footer>
     </>
   );
 }

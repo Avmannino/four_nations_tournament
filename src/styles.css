@@ -203,7 +203,7 @@ button:disabled { opacity: .68; cursor: not-allowed; transform: none !important;
 .back-to-top { display: flex; align-items: center; gap: 10px; font-size: 10px; letter-spacing: .11em; font-weight: 900; }
 .back-to-top svg { transform: rotate(180deg); }
 /* Copyright left, back-to-top exactly centered, disclaimer right */
-.footer-bottom .back-to-top { color: #fff; }
+.footer-bottom .back-to-top { position: relative; margin: -14px; padding: 14px; color: #fff; } /* bigger tap area, same spacing */
 .footer-bottom > :last-child { justify-self: end; }
 .footer-bottom { padding: 18px 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 20px; border-top: 1px solid rgba(255,255,255,.1); color: #9fb0c6; font-size: 11px; line-height: 1.7; }
 

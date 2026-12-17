@@ -524,3 +524,47 @@ export function initWixAutoHeight(
     }
   };
 }
+
+/* =========================================
+   IN-PAGE LINKS INSIDE WIX
+========================================= */
+
+const SCROLL_MESSAGE_TYPE = "VITE_SCROLL_TO";
+
+/*
+  Inside Wix the iframe is as tall as its
+  content, so it never scrolls itself. The
+  Wix page has to scroll, and browsers
+  don't pass that on for "#" links.
+
+  Use as the onClick of a "#" link. It tells
+  the Wix custom element how far down the
+  iframe the target is, so it can scroll
+  there. The link's normal jump still runs,
+  which is all the standalone page needs.
+*/
+export function scrollWixToLink(event) {
+  if (window.parent === window) {
+    return;
+  }
+
+  const target = document.querySelector(
+    event.currentTarget.hash
+  );
+
+  if (!target) {
+    return;
+  }
+
+  window.parent.postMessage(
+    {
+      type: SCROLL_MESSAGE_TYPE,
+      top: Math.round(
+        target.getBoundingClientRect().top +
+          window.scrollY
+      ),
+      pathname: window.location.pathname,
+    },
+    "*"
+  );
+}
