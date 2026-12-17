@@ -23,6 +23,7 @@ import { CanadaFlag, FinlandFlag, SwedenFlag, UsaFlag } from './flags';
 import { scrollWixToLink } from './wixAutoHeight.js';
 
 const CONTACT_EMAIL = import.meta.env.VITE_EVENT_CONTACT_EMAIL?.trim() || 'futurestarsyouthgames@gmail.com';
+// Email links use target="_top" because phones can ignore them when the page is embedded in Wix.
 // The waiver page, where families sign before moving on to registration (waiver.html + src/WaiverForm.jsx).
 const WAIVER_URL = `${import.meta.env.BASE_URL}waiver.html`;
 
@@ -137,7 +138,7 @@ const faqs = [
   },
   {
     q: 'Who do I contact with questions?',
-    a: <>Email the tournament team at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</>,
+    a: <>Email the tournament team at <a href={`mailto:${CONTACT_EMAIL}`} target="_top">{CONTACT_EMAIL}</a>.</>,
   },
 ];
 
@@ -309,10 +310,10 @@ export default function App() {
         </section>
         */}
 
-        <section id="faq" className="faq-section section-pad"><div className="content-width faq-layout"><div><SectionHeader eyebrow="GOOD TO KNOW" title={<>Frequently asked<br /><span className="highlight-word">questions.</span></>} /><div className="faq-contact"><p>Additional questions? Contact us.</p><a className="button button--red faq-inquiry" href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Four Nations Youth Games Inquiry')}`}>Contact Us <Mail size={18} /></a></div></div><div className="faq-list">{faqs.map((item) => <FaqItem key={item.q} q={item.q} a={item.a} />)}</div></div></section>
+        <section id="faq" className="faq-section section-pad"><div className="content-width faq-layout"><div><SectionHeader eyebrow="GOOD TO KNOW" title={<>Frequently asked<br /><span className="highlight-word">questions.</span></>} /><div className="faq-contact"><p>Additional questions? Contact us.</p><a className="button button--red faq-inquiry" target="_top" href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Four Nations Youth Games Inquiry')}`}>Contact Us <Mail size={18} /></a></div></div><div className="faq-list">{faqs.map((item) => <FaqItem key={item.q} q={item.q} a={item.a} />)}</div></div></section>
       </main>
 
-      <footer className="footer"><div className="content-width footer-main"><div className="footer-brand"><img src={logo} alt="Future Stars Four Nations Youth Games logo" /></div><div className="footer-location"><MapPin size={19} /><span>Wings Arena · 5 Barry Pl., Stamford, CT<br />August 6–8, 2027<br /><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></span></div><div className="footer-partners"><img src={wingsLogo} alt="Wings Arena" className="partner-logo footer-wings" /><span className="footer-partners-divider" aria-hidden="true" /><div className="footer-partner"><span className="cta-partner-label">In partnership with</span><img src={coastalLogo} alt="Coastal Elite" className="partner-logo footer-coastal" /></div></div></div><div className="content-width footer-bottom"><span>© 2026 Wings Arena</span><a href="#top" className="back-to-top" onClick={scrollWixToLink}>BACK TO TOP <ArrowDown size={18} /></a><span>Event details subject to change</span></div></footer>
+      <footer className="footer"><div className="content-width footer-main"><div className="footer-brand"><img src={logo} alt="Future Stars Four Nations Youth Games logo" /></div><div className="footer-location"><MapPin size={19} /><span>Wings Arena · 5 Barry Pl., Stamford, CT<br />August 6–8, 2027<br /><a href={`mailto:${CONTACT_EMAIL}`} target="_top">{CONTACT_EMAIL}</a></span></div><div className="footer-partners"><img src={wingsLogo} alt="Wings Arena" className="partner-logo footer-wings" /><span className="footer-partners-divider" aria-hidden="true" /><div className="footer-partner"><span className="cta-partner-label">In partnership with</span><img src={coastalLogo} alt="Coastal Elite" className="partner-logo footer-coastal" /></div></div></div><div className="content-width footer-bottom"><span>© 2026 Wings Arena</span><a href="#top" className="back-to-top" onClick={scrollWixToLink}>BACK TO TOP <ArrowDown size={18} /></a><span>Event details subject to change</span></div></footer>
     </>
   );
 }
